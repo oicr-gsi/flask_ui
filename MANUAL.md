@@ -64,7 +64,7 @@ press Write to Disk button so save your changes into a file (this will go into t
 
 ### Workflow versions
 
-Workflow versions will be updated automatically for the latest version of each assay (which we recognize as the active version).
+Workflow versions will be updated automatically if we have any deployed versions newer than the latest configured version.
 Older versions of the same assay are expected to be superseded by the latest version, but we track all previously ran versions of
 workflows. One of the functions of the assay_info.jsonconfig is to keep records of these past settings. Automatic updates happen 
 when olive files receive updates and some workflows get their versions incremented. These changes are going into the latest version
