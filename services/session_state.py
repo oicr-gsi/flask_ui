@@ -126,13 +126,17 @@ class SessionState:
        Optionally pass assay argument so that we synch only one assay when a workflow gets enabled in UI
        if we do not have any filters we update everything from a combined bucket of olives/versions
     """
-    def get_updated_assays(self, config: dict, olive_hash: dict, filters: dict, req_assay: None):
+    def get_updated_assays(self, config: dict, olive_hash: dict, filters: dict, req_assay=None):
         updated = deepcopy(config)
 
+        def parse(v: str):
+            return tuple(map(int, v.split('.')))
+
         def merge_workflows(existing, extra):
-            combined = reduce(lambda a, b: a + b, [existing, extra])
-            unique = set(combined)
-            return sorted(unique, key=lambda v: tuple(map(int, v.split('.'))))
+            if existing:
+                latest = max(map(parse, existing))
+                extra = [v for v in extra if parse(v) > latest]
+            return sorted(set(existing) | set(extra), key=parse)
 
         def find_instance_for_assay(assay):
             """Return the instance string that matches a specific assay."""
@@ -142,39 +146,27 @@ class SessionState:
                 None
             )
 
-        def update_assay_for_instance(assay, inst):
-            """Apply workflow updates to the given assay & instance."""
-            for ver in config[assay]["versions"].keys():
-                ver_data = config[assay]["versions"][ver]
+        def update_assay(assay, instances):
+            """Merge versions from all given instances at once, against the ORIGINAL config."""
+            if not instances:
+                return
+            for ver, ver_data in config[assay]["versions"].items():
                 for wf, existing_wf in ver_data["workflows"].items():
-                    extra = olive_hash[inst].get(wf, [])
-                    updated[assay]["versions"][ver]["workflows"][wf] = merge_workflows(existing_wf, extra)
-                    '''Delete entries with empty version list'''
-                    if len(updated[assay]["versions"][ver]["workflows"][wf]) == 0:
+                    extra = set().union(*(olive_hash[i].get(wf, []) for i in instances))
+                    merged = merge_workflows(existing_wf, extra)
+                    if merged:
+                        updated[assay]["versions"][ver]["workflows"][wf] = merged
+                    else:
                         del updated[assay]["versions"][ver]["workflows"][wf]
 
-        instance_for_assay = {assay: find_instance_for_assay(assay) for assay in config}
-        updated_assays = {assay for assay, inst in instance_for_assay.items() if inst is not None}
+        unfiltered_instances = [inst for inst in olive_hash if inst not in filters]
 
-        '''First: update assays matched by filters'''
-        for assay, inst in instance_for_assay.items():
-            if inst is not None:
-                update_assay_for_instance(assay, inst)
+        for assay in config:
+            inst = find_instance_for_assay(assay)
+            # matched by filters -> its instance only; otherwise all instances not in filters
+            update_assay(assay, [inst] if inst is not None else unfiltered_instances)
 
-        '''Second: update assays NOT matched by filters, using any olive_hash instance not in filters.'''
-        for inst in olive_hash:
-            if inst in filters:
-                continue
-
-            for assay in config:
-                if assay not in updated_assays:
-                    update_assay_for_instance(assay, inst)
-
-        '''Optional return: specific assay only (all versions available)'''
-        if req_assay is not None:
-            return updated[req_assay]
-
-        return updated
+        return updated[req_assay] if req_assay is not None else updated
 
 
 state = SessionState()

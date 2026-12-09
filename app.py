@@ -252,17 +252,17 @@ def clone():
     vrs = request.form.get("clone_version")
 
     if cln:
-        if cln not in state.config['values'].keys() or vrs not in state.config['values'][cln]['versions'].keys():
-            ensure(state.config['values'], cln, "versions")[vrs] = {}
-            state.config['values'][cln]['versions'][vrs]['resources'] = {}
+        values = state.config['values']
+        if cln not in values or vrs not in values[cln].get('versions', {}):
+            ensure(values, cln, "versions")[vrs] = {}
+        values[cln]['versions'][vrs] = copy.deepcopy(values[assay]['versions'][version])
+        # Preserve the original behaviour of filling missing resource keys with "Not Set"
+        resources = values[cln]['versions'][vrs].setdefault('resources', {})
         for rootKey in supported_types.RESOURCE_KEYS:
-            state.config['values'][cln]['versions'][vrs]['resources'][rootKey] = \
-                (state.config['values'][assay]['versions'][version]['resources'].get(rootKey, "Not Set"))
-        state.config['values'][cln]['versions'][vrs].update(state.config['values'][assay]['versions'][version])
-        """ Order assays alphabetically """
-        od = {k: v for k, v in sorted(state.config['values'].items())}
-        state.config['values'] = copy.deepcopy(od)
-        messages = [dict(title="Warning", body="Assay " + assay + " cloned into " + cln + " v." + vrs)]
+            resources.setdefault(rootKey, "Not Set")
+        # Order assays alphabetically
+        state.config['values'] = dict(sorted(values.items()))
+        messages = [dict(title="Warning", body=f"Assay {assay} cloned into {cln} v.{vrs}")]
     else:
         messages = [dict(title="Warning", body="You need to specify a name of the assay to clone to")]
     print(messages[0]['body'])
